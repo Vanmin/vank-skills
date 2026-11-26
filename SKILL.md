@@ -1,6 +1,6 @@
 ---
 name: vank
-description: Router for the Vank skill suite. Install once to get the full vk workflow set. Use when the user invokes vank, asks which vk skill to use, or wants question/read/roadmap/request/restrict/work/review/submit/writer/iOS/diagram/Lark/skill-man workflows without naming a child skill.
+description: Router for the Vank skill suite. Install once to get the full vk workflow set. Use when the user invokes vank, asks which vk skill to use, or wants question/read/roadmap/request/restrict/Gin initialization/work/review/submit/writer/iOS/diagram/Lark/skill-man workflows without naming a child skill.
 ---
 
 # Vank
@@ -36,6 +36,7 @@ skill in full. Do not substitute the routing table for a child `SKILL.md`.
 | Requirements → executable DSL | [vk-request](vk-request/SKILL.md) |
 | Backend data / IO / dependency gates | [vk-restrict](vk-restrict/SKILL.md) |
 | Backend business-layer implementation quality | [vk-backend-quality](vk-backend-quality/SKILL.md) |
+| Initialize a new Go/Gin service from the Vank template | [vk-gin-init](vk-gin-init/SKILL.md) |
 | Implement, repair, test/retest, acceptance and delivery closure | [vk-work](vk-work/SKILL.md) |
 | Diff review and risk | [vk-review](vk-review/SKILL.md) |
 | Commit, push, release handoff | [vk-submit](vk-submit/SKILL.md) |
@@ -51,7 +52,7 @@ Optional project-level context (not a substitute for `./vk/` records):
 
 ## Boundaries
 
-- Do not flatten children into 13 separately maintained packages.
+- Keep child skills in the Vank package.
 - Do not run every child. Skip phases the user already finished.
 - Do not create local records for routine results; follow the shared selective
   record policy instead.

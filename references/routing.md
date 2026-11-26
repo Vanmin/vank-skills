@@ -14,6 +14,7 @@ improvise from this table.
 | Turn intent into an executable DSL / spec | `vk-request/SKILL.md` | DSL under `./vk/request/` |
 | Backend design: DB, cache, RPC, MQ, lock, To-C | `vk-restrict/SKILL.md` | Three-axis constraints |
 | Backend application business-layer implementation quality | `vk-backend-quality/SKILL.md` | Per-slice layer, error, type, reuse, and structure gates |
+| Initialize a new Go/Gin service or explicitly apply the Vank Gin template | `vk-gin-init/SKILL.md` | Runnable Gin service scaffold |
 | Implement, fix, refactor, long-running delivery | `vk-work/SKILL.md` | Scoped change + `./vk/work/` record |
 | Test, retest, process acceptance or acceptance feedback | `vk-work/SKILL.md` | Updated canonical requirement ledger and phase gate result |
 | Review a diff, risk, regression | `vk-review/SKILL.md` | Findings and verdict |

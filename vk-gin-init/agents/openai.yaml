@@ -1,0 +1,4 @@
+interface:
+  display_name: "VK Gin Init"
+  short_description: "Scaffold a Go/Gin backend service"
+  default_prompt: "Use $vk-gin-init to scaffold a Go/Gin backend in the target directory with the specified Go module path."
