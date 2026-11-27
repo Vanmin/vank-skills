@@ -3,6 +3,7 @@
 
 import argparse
 import re
+import subprocess
 from pathlib import Path
 
 
@@ -48,6 +49,17 @@ def scaffold(target: Path, module: str, storage: set[str]) -> None:
             with path.open("x", encoding="utf-8") as file:
                 file.write(contents)
 
+    download_modules(target)
+
+
+def download_modules(target: Path) -> None:
+    try:
+        subprocess.run(["go", "mod", "download"], cwd=target, check=True)
+    except FileNotFoundError as error:
+        raise RuntimeError("go mod download failed: go is not installed") from error
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"go mod download failed with exit code {error.returncode}") from error
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -67,7 +79,7 @@ def main() -> None:
     try:
         target = args.target.expanduser().resolve()
         scaffold(target, args.module, storage)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
 
     print(f"Gin scaffold ready in {target}")

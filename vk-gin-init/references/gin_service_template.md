@@ -2,12 +2,12 @@
 
 | 项 | 值 |
 | --- | --- |
-| revision | r3 |
+| revision | r5 |
 | 日期 | 2026-11-26 |
 | 范围 | 新建 Gin 服务的目录、启动顺序、请求链路、Mongo / Postgres / Redis |
 | 状态 | 通用模板 |
 
-用这份模板生成一个新的 Gin 服务。进程按 `config → logger → 存储 → job → httpserver` 启动。请求按 `middleware → handler → service → model` 进入。Mongo、Postgres、Redis 都在启动时连接，`Ping` 失败则进程退出。
+用这份模板生成一个新的 Gin 服务。进程按 `config → logger → 存储 → job → router` 启动。请求按 `middleware → handler → service → model` 进入。Mongo、Postgres、Redis 都在启动时连接，`Ping` 失败则进程退出。
 
 ## 变更记录
 
@@ -16,6 +16,8 @@
 | 2026-11-26 | r1 | 初稿。包含目录、启动顺序、请求链路和三种存储。 |
 | 2026-11-26 | r2 | 改成通用生成模板。去掉具体项目名和已有业务功能，只保留架构约定。 |
 | 2026-11-26 | r3 | 保留 `handler`、`service`、`model`。入口改为 `cmd/server`，配置拆到 `configs/` 与 `internal/config`，HTTP 外壳放到 `httpserver`，日志放到 `internal/logger`。 |
+| 2026-11-27 | r4 | 路由表放到 `internal/router`，由 `InitRouter` 注册。`handler` 只处理请求。 |
+| 2026-11-27 | r5 | 请求和响应结构放到 `internal/params`，与 `model` 同级。`handler` 和 `service` 共同引用。 |
 
 ## 目录
 
@@ -34,21 +36,22 @@ service/
     ├── config/
     ├── logger/
     ├── httpserver/            # gin、middleware、统一响应、错误码
+    ├── router/                # 创建引擎并注册路由
     ├── handler/               # 绑定参数、调用 service、写响应
     ├── service/               # 超时、幂等、业务；唯一允许访问存储的业务层
+    ├── params/
+    │   ├── req/
+    │   └── res/
     ├── model/
     │   ├── mongo/
     │   ├── postgres/
-    │   ├── redis/
-    │   └── params/
-    │       ├── req/
-    │       └── res/
+    │   └── redis/
     └── job/                   # 只负责启动和停止
 ```
 
-`internal` 的第一层就这些目录。资源变多时，在 `handler/`、`service/` 里按资源加文件，在 `model/postgres`、`model/mongo`、`model/redis` 里加对应的访问代码，在 `model/params/req` 和 `model/params/res` 里加请求和响应结构。
+`internal` 的第一层就这些目录。资源变多时，在 `handler/`、`service/`、`params/req`、`params/res` 里按资源加文件，在 `model/postgres`、`model/mongo`、`model/redis` 里加对应的访问代码。
 
-依赖方向固定为 `handler → service → model`。handler 不 import 数据库驱动。`httpserver` 不 import `handler`，路由由 `handler.Register` 挂到引擎上，避免循环引用。
+依赖方向固定为 `router → handler → service → model`。`handler` 和 `service` 都引用 `internal/params`。`params` 不引用 `handler`、`service` 或 `model`。handler 不 import 数据库驱动。`router` 调用 `httpserver.New` 拿到引擎，再把 `handler` 的方法挂到路由上。
 
 包名使用小写单词，导出标识符使用 PascalCase。资源路由用复数 kebab-case，例如 `/api/v1/items`。路径参数使用 `:itemId`。JSON 字段使用 `snake_case`。`items` 是占位资源，生成项目时换成真实资源名。
 
@@ -64,9 +67,8 @@ flowchart TD
   mongo --> pg["postgres.Init"]
   pg --> redis["redis.Init"]
   redis --> jobs["job.Start"]
-  jobs --> http["httpserver.New"]
-  http --> reg["handler.Register"]
-  reg --> srv["http.Server.ListenAndServe"]
+  jobs --> router["router.InitRouter"]
+  router --> srv["http.Server.ListenAndServe"]
   srv --> sig["SIGINT / SIGTERM"]
   sig --> stop["job.Stop，然后关闭 Redis、Postgres、Mongo"]
 ```
@@ -95,8 +97,7 @@ func main() {
 	defer stopJobs()
 	job.Start(jobCtx)
 
-	r := httpserver.New()
-	handler.Register(r)
+	r := router.InitRouter()
 
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", config.C.Server.Port),
@@ -272,11 +273,15 @@ func New() *gin.Engine {
 ```
 
 ```go
-func Register(r *gin.Engine) {
-	h := NewItemHandler(service.NewItemService())
+func InitRouter() *gin.Engine {
+	r := httpserver.New()
+	h := handler.NewItemHandler(service.NewItemService())
 	v1 := r.Group("/api/v1")
-	v1.POST("/items", h.Create)
-	v1.GET("/items/:itemId", h.Get)
+	{
+		v1.POST("/items", h.Create)
+		v1.GET("/items/:itemId", h.Get)
+	}
+	return r
 }
 ```
 
@@ -329,7 +334,7 @@ func Success(c *gin.Context, status int, data any) {
 
 handler 把 service 返回的错误映射成 HTTP 状态和业务码。未知错误记日志后返回 `500`，响应里只放通用错误信息。
 
-多个资源时，`handler.Register` 里继续挂路由。每个资源一组文件，例如 `internal/handler/item.go`、`internal/service/item.go`。同一个资源的接口变多时，在这两个目录里按动作拆文件，包名保持 `handler` 和 `service`。
+多个资源时，在 `internal/router` 里继续挂路由。每个资源一组文件，例如 `internal/handler/item.go`、`internal/service/item.go`。同一个资源的接口变多时，在这两个目录里按动作拆文件，包名保持 `handler` 和 `service`。
 
 ## 依赖与校验
 

@@ -4,13 +4,11 @@ import (
 	"log"
 
 	"example.com/gin-service/internal/config"
-	"example.com/gin-service/internal/handler"
-	"example.com/gin-service/internal/httpserver"
+	"example.com/gin-service/internal/router"
 )
 
 func main() {
-	engine := httpserver.New()
-	handler.Register(engine)
+	engine := router.InitRouter()
 	if err := engine.Run(config.DefaultAddr); err != nil {
 		log.Fatal(err)
 	}

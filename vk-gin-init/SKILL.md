@@ -25,8 +25,10 @@ If the script reports a conflicting file, keep the existing file and resolve
 the destination with the user.
 
 The scaffold has one example route, `GET /api/v1/greet`, with a matching HTTP
-request file. Finish after writing the scaffold and checking the file output.
-Skip dependency downloads, builds, tests, service startup, and database checks.
+request file. After the files are written, the scaffold script runs
+`go mod download` in the target module. Finish after checking the file output
+and the download result. If the download fails, report the error and leave the
+generated files in place. Skip builds, tests, service startup, and database checks.
 
 Report the target path, demo route, and selected storage templates. The
 [original Gin architecture template](references/gin_service_template.md) is
