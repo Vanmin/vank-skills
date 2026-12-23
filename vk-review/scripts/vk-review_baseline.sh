@@ -4,6 +4,17 @@ set -euo pipefail
 MODE="quick"
 OUT_DIR=""
 TARGETS=()
+EXPLICIT=false
+
+add_target() {
+  local file="$1"
+  [[ -f "$file" && ! -L "$file" ]] || return 0
+  case "$file" in
+    *.go|*.py|*.js|*.jsx|*.ts|*.tsx|*.java|*.rb|*.php|*.c|*.cc|*.cpp|*.cs|*.rs|*.kt|*.swift|*.sql|*.sh)
+      TARGETS+=("$file")
+      ;;
+  esac
+}
 
 usage() {
   cat <<'USAGE'
@@ -27,9 +38,14 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --targets)
+      EXPLICIT=true
       shift
+      if [[ $# -eq 0 || "$1" == --* ]]; then
+        echo "--targets requires at least one path" >&2
+        exit 1
+      fi
       while [[ $# -gt 0 && "$1" != --* ]]; do
-        TARGETS+=("$1")
+        add_target "$1"
         shift
       done
       ;;
@@ -56,44 +72,19 @@ if [[ -z "$OUT_DIR" ]]; then
 fi
 mkdir -p "$OUT_DIR"
 
-resolve_targets_from_git() {
+if [[ "$EXPLICIT" == false ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # Preserve arbitrary names and process staged + unstaged paths only once.
+  paths="$(mktemp "$OUT_DIR/.targets.XXXXXX")"
+  trap 'unlink "$paths"' EXIT
   {
-    git diff --name-only --diff-filter=ACMRTUXB
-    git diff --cached --name-only --diff-filter=ACMRTUXB
-    git ls-files --others --exclude-standard
-  } | awk 'NF { seen[$0] = 1 } END { for (path in seen) print path }'
-}
-
-if [[ ${#TARGETS[@]} -eq 0 ]]; then
-  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    while IFS= read -r f; do
-      [[ -n "$f" ]] && TARGETS+=("$f")
-    done < <(resolve_targets_from_git)
-  fi
+    git diff --relative --name-only -z --diff-filter=ACMRTUXB &&
+    git diff --relative --cached --name-only -z --diff-filter=ACMRTUXB &&
+    git ls-files -z --others --exclude-standard
+  } | LC_ALL=C sort -zu > "$paths"
+  while IFS= read -r -d '' f; do
+    [[ "$f" == vk/* ]] || add_target "$f"
+  done < "$paths"
 fi
-
-filter_text_targets() {
-  local in=("$@")
-  local out=()
-  local f
-  for f in "${in[@]}"; do
-    [[ -f "$f" ]] || continue
-    case "$f" in
-      *.go|*.py|*.js|*.jsx|*.ts|*.tsx|*.java|*.rb|*.php|*.c|*.cc|*.cpp|*.cs|*.rs|*.kt|*.swift|*.sql|*.sh)
-        out+=("$f")
-        ;;
-    esac
-  done
-  if [[ ${#out[@]} -gt 0 ]]; then
-    printf '%s\n' "${out[@]}"
-  fi
-}
-
-FILTERED=()
-while IFS= read -r f; do
-  [[ -n "$f" ]] && FILTERED+=("$f")
-done < <(filter_text_targets "${TARGETS[@]}")
-TARGETS=("${FILTERED[@]}")
 
 if [[ ${#TARGETS[@]} -eq 0 ]]; then
   {
@@ -149,7 +140,7 @@ count_comment_lines() {
       ratio = (total == 0 ? 0 : comment / total)
       printf "%d,%d,%.4f\n", total, comment, ratio
     }
-  ' "$file"
+  ' < "$file"
 }
 
 estimate_complexity() {
@@ -188,7 +179,7 @@ estimate_complexity() {
       score = 1 + branch
       printf "%d,%d,%d,%d\n", lines, branch, score, maxd
     }
-  ' "$file"
+  ' < "$file"
 }
 
 run_security_keyword_scan() {
@@ -196,7 +187,7 @@ run_security_keyword_scan() {
   if ! command -v rg >/dev/null 2>&1; then
     return 0
   fi
-  rg -n --no-heading \
+  rg -n --with-filename --no-heading \
     -e 'dangerouslySetInnerHTML' \
     -e 'innerHTML[[:space:]]*=' \
     -e '\beval\(' \
@@ -207,18 +198,19 @@ run_security_keyword_scan() {
     -e 'SELECT.+\+' \
     -e 'http://[^ ]+' \
     -e '\.\./' \
-    "$file" >> "$OUT_DIR/security_hits.txt" || true
+    -- "$file" >> "$OUT_DIR/security_hits.txt" || [[ $? == 1 ]]
 }
 
 for f in "${TARGETS[@]}"; do
   comp="$(estimate_complexity "$f")"
   cmt="$(count_comment_lines "$f")"
-  printf "%s,%s\n" "$f" "$comp" >> "$OUT_DIR/complexity.csv"
-  printf "%s,%s\n" "$f" "$cmt" >> "$OUT_DIR/comment_coverage.csv"
+  csv_path="${f//\"/\"\"}"
+  printf '"%s",%s\n' "$csv_path" "$comp" >> "$OUT_DIR/complexity.csv"
+  printf '"%s",%s\n' "$csv_path" "$cmt" >> "$OUT_DIR/comment_coverage.csv"
   run_security_keyword_scan "$f"
 done
 
-if [[ "$MODE" == "full" ]]; then
+if [[ "$MODE" == "full" && "$EXPLICIT" == false ]]; then
   if command -v gocyclo >/dev/null 2>&1; then
     {
       echo
@@ -251,9 +243,17 @@ fi
   echo "- complexity.csv"
   echo "- comment_coverage.csv"
   echo "- security_hits.txt"
-  if [[ "$MODE" == "full" ]]; then
-    echo "- optional: gocyclo.txt / gosec.txt / golangci-lint.txt / bandit.txt"
+  if ! command -v rg >/dev/null 2>&1; then
+    echo "- keyword scan skipped (rg unavailable)"
   fi
+  if [[ "$MODE" == "full" && "$EXPLICIT" == true ]]; then
+    echo "- project-wide tools skipped for explicit file scope"
+  fi
+  for report in gocyclo gosec golangci-lint bandit; do
+    if [[ -f "$OUT_DIR/$report.txt" ]]; then
+      echo "- $report.txt"
+    fi
+  done
 } >> "$OUT_DIR/summary.md"
 
 echo "Baseline finished. Summary: $OUT_DIR/summary.md"

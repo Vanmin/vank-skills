@@ -15,6 +15,10 @@ the required test -> acceptance -> closure gates.
 
 | Change type | Evidence to collect |
 | --- | --- |
+| API contract or validation | Valid, missing, malformed and boundary inputs. Compare response shape and error mapping with existing clients. |
+| List or batch query | Empty result, last page, stable ordering under equal sort keys, bounded query count as item count grows. |
+| Cache read or invalidation | Hit and miss, stale value after write, expiry, fallback when the cache is unavailable. |
+| RPC or worker retry | Timeout or cancellation, retry budget, duplicate request, side effects when the first attempt may have succeeded. |
 | Database transaction | Rollback on failure; unique constraint conflict; concurrent update (lost update or version) |
 | MQ / callback | Duplicate delivery; out-of-order; failed replay / DLQ |
 | Authn / authz API | Unauthenticated access; cross-tenant; cross-object |

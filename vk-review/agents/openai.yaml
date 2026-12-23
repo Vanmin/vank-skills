@@ -1,4 +1,4 @@
 interface:
   display_name: "VK Review"
-  short_description: "Help with VK Review tasks"
-  default_prompt: "Use $vk-review for this task and follow the skill contract."
+  short_description: "Review code changes for bugs and regressions"
+  default_prompt: "Use $vk-review to review this diff and prioritize findings with locations and evidence."

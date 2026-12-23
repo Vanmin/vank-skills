@@ -2,25 +2,41 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
 from pathlib import Path
 
 START_MARKER = "<!-- vk-roadmap:start -->"
 END_MARKER = "<!-- vk-roadmap:end -->"
 
 
+def project_root(target: Path) -> Path:
+    # A Git worktree can have a .git file. Outside Git, stay at the target.
+    return next((p for p in (target, *target.parents) if (p / ".git").exists()), target)
+
+
 def find_agents(start_dir: Path) -> Path | None:
     current = start_dir.resolve()
+    root = project_root(current)
     while True:
         candidate = current / "AGENTS.md"
-        if candidate.exists():
+        if candidate.is_symlink():
+            raise ValueError(f"refusing to modify a linked instruction file: {candidate}")
+        if candidate.is_file():
             return candidate
-        if current.parent == current:
+        if current == root:
             return None
         current = current.parent
 
 
 def extract_title_and_summary(roadmap_text: str, roadmap_path: Path, project_root: Path) -> str:
-    lines = [line.rstrip() for line in roadmap_text.splitlines()]
+    if START_MARKER in roadmap_text or END_MARKER in roadmap_text:
+        raise ValueError("roadmap contains reserved AGENTS markers")
+    if roadmap_text.startswith("---\n"):
+        _, separator, roadmap_text = roadmap_text[4:].partition("\n---\n")
+        if not separator:
+            raise ValueError("unclosed roadmap frontmatter")
+    lines = roadmap_text.split("<!-- vk:history:start -->", 1)[0].splitlines()
     heading = next((line for line in lines if line.startswith("#")), "# Roadmap")
 
     summary_lines: list[str] = []
@@ -28,15 +44,12 @@ def extract_title_and_summary(roadmap_text: str, roadmap_path: Path, project_roo
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        summary_lines.append(stripped)
+        summary_lines.append(re.sub(r"^[-*+]\s+", "", stripped))
         if len(summary_lines) >= 6:
             break
 
-    try:
-        rel_roadmap = roadmap_path.resolve().relative_to(project_root.resolve())
-    except ValueError:
-        rel_roadmap = roadmap_path.resolve()
-        body = "\n".join(f"- {line}" for line in summary_lines) if summary_lines else "- See the roadmap document."
+    rel_roadmap = os.path.relpath(roadmap_path, project_root)
+    body = "\n".join(f"- {line}" for line in summary_lines) or "- See the roadmap document."
     return (
         f"{START_MARKER}\n"
         f"## VK Roadmap\n\n"
@@ -48,23 +61,31 @@ def extract_title_and_summary(roadmap_text: str, roadmap_path: Path, project_roo
     )
 
 
-def upsert_agents(agents_path: Path, managed_block: str) -> None:
-    text = agents_path.read_text(encoding="utf-8") if agents_path.exists() else ""
-    if START_MARKER in text and END_MARKER in text:
+def upsert_agents(agents_path: Path, managed_block: str) -> bool:
+    text = agents_path.read_bytes().decode("utf-8")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    managed_block = managed_block.replace("\n", newline)
+    if START_MARKER in text or END_MARKER in text:
+        if (text.count(START_MARKER) != 1 or text.count(END_MARKER) != 1
+                or text.index(START_MARKER) > text.index(END_MARKER)):
+            raise ValueError("ambiguous roadmap markers, leaving AGENTS.md unchanged")
         start = text.index(START_MARKER)
         end = text.index(END_MARKER) + len(END_MARKER)
         new_text = text[:start] + managed_block.rstrip() + text[end:]
     else:
-        if text and not text.endswith("\n"):
-            text += "\n"
-        if text and not text.endswith("\n\n"):
-            text += "\n"
+        if text and not text.endswith(newline):
+            text += newline
+        if text and not text.endswith(newline * 2):
+            text += newline
         new_text = text + managed_block
-    agents_path.write_text(new_text, encoding="utf-8")
+    if new_text == text:
+        return False
+    agents_path.write_bytes(new_text.encode("utf-8"))
+    return True
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync roadmap summary into the nearest global AGENTS.md.")
+    parser = argparse.ArgumentParser(description="Sync roadmap summary into the nearest AGENTS.md inside the project.")
     parser.add_argument("--target-dir", required=True, help="Target project directory.")
     parser.add_argument("--roadmap-file", required=True, help="Generated roadmap markdown file.")
     args = parser.parse_args()
@@ -77,18 +98,22 @@ def main() -> int:
     if not roadmap_file.is_file():
         raise SystemExit(f"[ERROR] roadmap-file does not exist: {roadmap_file}")
 
-    agents_path = find_agents(target_dir)
-    if agents_path is None:
-        print("[INFO] no global AGENTS.md found")
-        return 0
-
-    managed_block = extract_title_and_summary(
-        roadmap_file.read_text(encoding="utf-8"),
-        roadmap_file,
-        agents_path.parent,
-    )
-    upsert_agents(agents_path, managed_block)
-    print(f"[OK] updated AGENTS.md: {agents_path}")
+    if not roadmap_file.is_relative_to(project_root(target_dir)):
+        parser.error("roadmap-file must be inside the target project")
+    try:
+        agents_path = find_agents(target_dir)
+        if agents_path is None:
+            print("[INFO] no project AGENTS.md found")
+            return 0
+        if agents_path == roadmap_file:
+            raise ValueError("roadmap-file cannot be the instruction file")
+        managed_block = extract_title_and_summary(
+            roadmap_file.read_text(encoding="utf-8"), roadmap_file, agents_path.parent,
+        )
+        changed = upsert_agents(agents_path, managed_block)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
+    print(f"[OK] {'updated' if changed else 'unchanged'} AGENTS.md: {agents_path}")
     return 0
 
 

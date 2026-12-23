@@ -170,6 +170,23 @@ class DocumentLifecycleTests(unittest.TestCase):
         self.assertTrue(validate_text("SYSTEM:\nEND TEMPLATE\n" + HISTORY_START + "\n" + BODY)[0])
         self.assertFalse(validate_text(BODY + "\n" + HISTORY_START + "\n<<OLD_PLACEHOLDER>>")[0])
 
+    def test_chapters_must_be_unique_headings_inside_the_template(self):
+        chapter = "1. PROJECT CONFIG"
+        for replacement in ("refer to " + chapter, chapter + "\n" + chapter, "11. PROJECT CONFIG"):
+            with self.subTest(replacement=replacement):
+                self.assertTrue(validate_text(BODY.replace(chapter, replacement))[0])
+        self.assertTrue(validate_text(BODY.replace(chapter, "") + "\n" + chapter)[0])
+        self.assertFalse(validate_text(BODY.replace(chapter, "## " + chapter))[0])
+
+    def test_inline_dsl_validation_needs_no_files(self):
+        for content, expected in [(BODY, 0), (BODY.replace("END TEMPLATE", ""), 1)]:
+            result = subprocess.run(
+                [sys.executable, str(SKILL / "scripts/validate_request_doc.py"), "-"],
+                input=content, cwd=self.root, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_corrupt_history_or_trailing_text_is_not_discarded(self):
         path = self.create()
         path.write_text(path.read_text() + "\nImportant trailing note\n")

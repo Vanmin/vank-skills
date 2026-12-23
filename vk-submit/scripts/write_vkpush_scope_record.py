@@ -18,6 +18,15 @@ START = "<!-- vkpush-scope-check:start -->"
 END = "<!-- vkpush-scope-check:end -->"
 
 
+def resolve_record_path(repo_root: Path, filename: str) -> Path:
+    directory = repo_root / "vk" / "submit"
+    path = repo_root / filename
+    if (directory.resolve() != directory or path.is_symlink()
+            or path.resolve().parent != directory or path.suffix != ".md"):
+        raise ValueError("record file must be a local Markdown file directly under vk/submit/")
+    return path.resolve()
+
+
 def ensure_record_file(path: Path) -> None:
     if path.exists():
         return
@@ -27,7 +36,7 @@ def ensure_record_file(path: Path) -> None:
 
 def run_checker(repo_root: Path) -> tuple[int, str]:
     completed = subprocess.run(
-        ["python3", str(CHECKER), "--repo-root", str(repo_root)],
+        [sys.executable, str(CHECKER), "--repo-root", str(repo_root)],
         check=False,
         capture_output=True,
         text=True,
@@ -80,7 +89,11 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_root = Path(args.repo_root).resolve()
-    record_file = Path(args.record_file).resolve()
+    try:
+        record_file = resolve_record_path(repo_root, args.record_file)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}")
+        return 1
 
     if not TEMPLATE.exists():
         print(f"[ERROR] template missing: {TEMPLATE}")

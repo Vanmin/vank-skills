@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import re
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +22,7 @@ class Stats:
 
 
 def skill_key_from_legacy(name: str) -> str | None:
-    if not name.startswith("vk-"):
+    if not re.fullmatch(r"vk-[a-z0-9][a-z0-9-]*", name):
         return None
     suffix = name[3:]
     return suffix or None
@@ -68,14 +70,19 @@ def migrate_legacy_dir(repo_root: Path, legacy_dir: Path, stats: Stats, conflict
     if not key:
         stats.skipped += 1
         return
-    if (legacy_dir / "SKILL.md").exists():
-        stats.skipped += 1
-        return
-
     target_root = repo_root / "vk" / key
-    target_root.mkdir(parents=True, exist_ok=True)
+    items = sorted(legacy_dir.rglob("*"))
+    if (target_root.resolve() != target_root
+            or any(p.is_symlink() or p.name in {".git", "SKILL.md"} for p in items)
+            or any((target_root / p.relative_to(legacy_dir)).is_symlink() for p in items)):
+        raise ValueError(f"refusing to migrate linked paths, skills or nested repositories: {legacy_dir}")
+    if any((folder / ".git").exists() for folder in (repo_root, *repo_root.parents)):
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", legacy_dir.name, f"vk/{key}"],
+                                 cwd=repo_root, capture_output=True)
+        if tracked.returncode or tracked.stdout:
+            raise ValueError(f"cannot verify untracked record paths: {legacy_dir}")
 
-    for src in sorted(legacy_dir.rglob("*")):
+    for src in items:
         if src.is_dir():
             continue
         rel = src.relative_to(legacy_dir)
@@ -89,7 +96,8 @@ def migrate_legacy_dir(repo_root: Path, legacy_dir: Path, stats: Stats, conflict
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Migrate legacy vk-* record dirs into vk/<skill-key>/.")
-    parser.add_argument("--repo-root", default=".", help="Repository root or any path inside the repository.")
+    parser.add_argument("--repo-root", default=".", help="Project root containing legacy record folders.")
+    parser.add_argument("--apply", metavar="vk-NAME", help="Move only this confirmed record directory. Default: list candidates.")
     args = parser.parse_args()
 
     repo_root = Path(args.repo_root).resolve()
@@ -99,11 +107,22 @@ def main() -> int:
     legacy_dirs = [
         path
         for path in sorted(repo_root.iterdir())
-        if path.is_dir() and path.name.startswith("vk-") and path.name != "vk-skills"
+        if not path.is_symlink() and path.is_dir() and skill_key_from_legacy(path.name)
+        and path.name != "vk-skills" and not (path / "SKILL.md").exists()
     ]
 
-    for legacy_dir in legacy_dirs:
-        migrate_legacy_dir(repo_root, legacy_dir, stats, conflicts)
+    if not args.apply:
+        for path in legacy_dirs:
+            print(f"candidate={path}")
+        print("Preview only. Inspect contents before using --apply vk-NAME.")
+        return 0
+    selected = repo_root / args.apply
+    if args.apply != selected.name or selected not in legacy_dirs:
+        parser.error("--apply must name one existing, unlinked legacy folder at the project root")
+    try:
+        migrate_legacy_dir(repo_root, selected, stats, conflicts)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
 
     print(f"repo_root={repo_root}")
     print(f"legacy_dir_count={len(legacy_dirs)}")

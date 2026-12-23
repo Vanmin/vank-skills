@@ -49,7 +49,7 @@ rules merely because an artifact was created.
 
 Lead with the child skill's own contract. Additionally state:
 
-- which child was selected and which were skipped;
+- the selected child and any requested step that could not run;
 - changed files or produced records;
 - verification evidence;
 - unresolved risks and the next decision.

@@ -1,4 +1,4 @@
 interface:
   display_name: "VK Question"
-  short_description: "Help with VK Question tasks"
-  default_prompt: "Use $vk-question for this task and follow the skill contract."
+  short_description: "Explain programming concepts and trade-offs"
+  default_prompt: "Use $vk-question to explain this engineering trade-off and when each option fits."

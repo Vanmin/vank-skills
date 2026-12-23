@@ -11,25 +11,6 @@ CURSOR_DIR="${CURSOR_SKILLS_DIR:-$HOME/.cursor/skills}"
 AGENTS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
 LOCAL_BIN_DIR="${LOCAL_BIN_DIR:-$HOME/.local/bin}"
 DRY_RUN="false"
-SKILL_NAMES=()
-
-discover_skill_names() {
-  local skill_md name
-  local names=()
-  shopt -s nullglob
-  for skill_md in "$ROOT_DIR"/vk-*/SKILL.md; do
-    name="$(basename "$(dirname "$skill_md")")"
-    names+=("$name")
-  done
-  shopt -u nullglob
-  if [[ ${#names[@]} -eq 0 ]]; then
-    echo "no child skills found under $ROOT_DIR/vk-*/SKILL.md" >&2
-    exit 1
-  fi
-  while IFS= read -r name; do
-    SKILL_NAMES+=("$name")
-  done < <(printf '%s\n' "${names[@]}" | sort)
-}
 
 usage() {
   cat <<'EOF'
@@ -53,7 +34,7 @@ remove_if_points_here() {
   local path="$1"
   local expected="$2"
   local actual
-  [[ -L "$path" || -e "$path" ]] || return 0
+  [[ -L "$path" ]] || return 0
   actual="$(resolve_path "$path")"
   expected="$(resolve_path "$expected")"
   if [[ "$actual" != "$expected" ]]; then
@@ -63,7 +44,7 @@ remove_if_points_here() {
     echo "would_remove=$path"
     return 0
   fi
-  rm -rf "$path"
+  unlink "$path"
   echo "removed=$path"
 }
 
@@ -85,15 +66,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-discover_skill_names
 echo "repo=$ROOT_DIR"
 echo "dry_run=$DRY_RUN"
 
 for root in "$CODEX_DIR" "$CLAUDE_DIR" "$CURSOR_DIR" "$AGENTS_DIR"; do
-  remove_if_points_here "$root/vank" "$ROOT_DIR"
-  for name in "${SKILL_NAMES[@]}"; do
-    remove_if_points_here "$root/$name" "$ROOT_DIR/$name"
+  for path in "$root"/vk-*; do
+    [[ -L "$path" ]] || continue
+    remove_if_points_here "$path" "$ROOT_DIR/${path##*/}"
   done
+  remove_if_points_here "$root/vank" "$ROOT_DIR"
 done
 
 remove_if_points_here "$LOCAL_BIN_DIR/vkpush" "$ROOT_DIR/vk-submit/scripts/vkpush"

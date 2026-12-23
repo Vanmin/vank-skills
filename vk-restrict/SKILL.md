@@ -1,92 +1,50 @@
 ---
 name: vk-restrict
-description: Gate backend design and review across data flow, IO, and component dependencies. Covers DB/Redis/RPC/MQ/cron/locks, To-C concurrency, abuse prevention, compatibility, and observability. Use for scheme design, technical review, risk gates, or as a progressive constraint layer for vk-request, vk-work, and vk-review.
+description: Evaluate backend designs or changes that affect data flow, storage, concurrency, IO or downstream dependencies. Turn risks into concrete constraints and checks for implementation or review.
 ---
 
-# vk-restrict
+# Backend design checks
 
-## Shared Contract
+Load [the shared contract](../shared/vk-core-contract.md). Apply to the
+affected backend path. Skip pure frontend, naming, tooling and local edits
+that leave backend boundaries unchanged. For application layering and error
+mapping use [vk-backend-quality](../vk-backend-quality/SKILL.md).
 
-- Load `../shared/vk-core-contract.md` before acting.
-- Follow the shared result contract: start with a summary card, then structured body and Auto-evolution.
-- Local records go under `./vk/restrict/`.
-- Write reusable constraint lists, risk gates, bad cases, or review baselines to `./vk/restrict/`.
-- If records were staged by mistake: `git restore --staged -- vk/`.
+## Trace three aspects of the changed path
 
-## Purpose
+1. **Data flow.** Trace input, authorization, reads, writes, acknowledgement,
+   asynchronous effects and recovery. Identify who owns each state transition,
+   what is durable at success, and what a duplicate or reordered request does.
+2. **IO.** Count round trips per request, page or job. Distinguish bounded
+   page loops from per-item IO. Check scan limits, batching, query shape,
+   cache lifetime and invalidation where applicable. Identify how cost grows
+   with rows, fan-out and retries. Use actual limits or mark them unknown.
+3. **Dependencies.** For each required downstream, identify timeout, retry
+   owner, cancellation, saturation, fallback and user-visible failure.
+   Inspect compatibility with existing callers. For public traffic check
+   abuse controls, rate limits, degradation, observability and latency.
 
-- Compress "what a backend design must respect" into executable, reviewable constraints.
-- Always reason on three axes: data flow, IO, component dependencies.
-- Prefer defects that cause wrong money/state, lost updates, cross-tenant leaks, duplicate side effects, compatibility breaks, then latency and amplification.
-- Default hosts: `vk-request`, `vk-work`, `vk-review`. Also valid when invoked alone.
+Prioritize wrong state, data loss, unauthorized access and duplicate effects
+before performance. For complex, high-risk or public paths use the relevant
+[detailed guardrails](references/backend-scheme-guardrails.md). A rule needs
+applicability, concrete impact, allowed exceptions and verification evidence.
+Preserve the existing architecture unless a requested outcome requires change.
 
-## When to load
+## Turn each risk into a check
 
-- Only for backend or backend-adjacent infrastructure. Do not attach this to pure frontend, copy, or local rename work.
-- Enable when any of these appear:
-  - scheme / architecture / technical review
-  - database, cache, RPC, MQ, cron, distributed lock
-  - To-C traffic, high concurrency, low RT, risk control, abuse prevention
-  - read/write path, async path, consistency, retry, idempotency, degradation, circuit break
-- For a tiny patch that does not change data flow, IO, or dependency boundaries, degrade to a short checklist.
+For example, a worker may time out after committing a write but before
+acknowledging the message. Identify the deduplication key and transaction
+boundary. Replay the same message in a controlled test and verify one durable
+change and one intended downstream effect. Report untested behavior explicitly.
 
-## Progressive disclosure
+| Caller | Return to the owning workflow |
+| --- | --- |
+| `vk-request` | Embed relevant constraints, unresolved assumptions and checks in the existing DSL sections. Avoid invented storage or capacity targets. |
+| `vk-work` | Apply constraints before locking the design. Resolve blocking risks before affected changes. Carry the checks into the verification plan. |
+| `vk-review` | Cite the changed path, failure trigger, impact and missing evidence. Label inferred design assumptions. Keep the review read-only. |
 
-- Read this file first and decide whether the task is actually a backend-constraint problem.
-- Load [references/backend-scheme-guardrails.md](references/backend-scheme-guardrails.md) only when detailed rules are needed.
-- State constraints as Applies / Risk / Allowed exception / Evidence. Do not emit blanket bans.
-- Do not restate the host skill's execution loop. This skill is a constraint and gate layer.
-
-## Three-axis frame (required)
-
-### 1. Data flow
-
-- Main chain: entry -> validate -> read path -> write path -> async path -> compensation.
-- Mark sync/async boundaries and who owns failure.
-- Look for cache stampede, write fan-out, dual-write drift, missing compensation, and user-blocking work that could be async.
-
-### 2. IO
-
-- List DB / Redis / RPC / MQ / cron IO on the main chain.
-- Check: whether loop IO is N+1 or a bounded page/backfill; batching; scans; sync vs async durability; retry/timeout/idempotency. Defaults live in the guardrails with explicit exceptions.
-
-### 3. Dependencies
-
-- List callers, this service, downstreams, and side paths.
-- For each: duty, RT, failure mode, degradation.
-- Look for long chains, failure amplification, missing breaker/limit/degrade, client compatibility risk, missing traces and core alerts.
-
-## Host mapping
-
-### `vk-request`
-
-- Do not add template chapters. Embed constraints in existing fields.
-- Prefer: `NFRS`, `Data Flow Rules`, `Known Issues`, `Constraint System`, `Validation System`, `Success Criteria`, `DO_NOT_LIST`.
-- If information is missing, write `ASSUMPTION:` / `TBD`. Do not invent QPS, RT, capacity, indexes, or storage choices.
-
-### `vk-work`
-
-- Finish the three-axis gate before locking the design.
-- Put constraints into the controller ledger and verification list, not as verbal reminders.
-- If a design violates a gate and the user has not accepted the risk, report before implementing.
-
-### `vk-review`
-
-- Use this skill as the backend risk dictionary.
-- Prefer findings that cause incidents, cache breakdown, compatibility breaks, dirty writes, or unrecoverable failure.
-- If the code has no written design, you may infer data flow from code and must label assumptions.
-
-## Minimum output
-
-- Applicability
-- Three-axis constraint summary
-- Main gates / risks
-- Host landing fields
-- TBD
-
-## Hard rules
-
-- Empty advice such as "make it faster" is not output.
-- Do not invent new middleware or subsystems outside the current architecture.
-- Do not widen scope in the name of constraints.
-- Do not skip To-C compatibility, abuse prevention, observability, or degradation.
+When embedded, provide findings inline without repeating the caller's workflow.
+When invoked directly, use the shared result contract with a summary card,
+applicable constraints, risks and required evidence. Keep reusable findings
+under `./vk/restrict/` only when warranted. Follow shared hygiene for
+accidentally staged records with `git restore --staged -- vk/`.

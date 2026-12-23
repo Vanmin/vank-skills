@@ -107,18 +107,18 @@ remove_legacy_shim() {
   local path="$1"
   local child_name="$2"
   local actual expected_vank
-  [[ -e "$path" || -L "$path" ]] || return 0
+  [[ -L "$path" ]] || return 0
   actual="$(resolve_path "$path")"
   expected_vank="$(resolve_path "$ROOT_DIR/$child_name")"
-  if [[ "$actual" != "$expected_vank" && "$actual" != *"/legacy flat package/${child_name}" ]]; then
-    return 0
+  if [[ "$actual" != "$expected_vank" ]]; then
+    [[ -f "$ROOT_DIR/$child_name/SKILL.md" && "$actual" == *"/legacy flat package/${child_name}" ]] || return 0
   fi
   if [[ "$DRY_RUN" == "true" ]]; then
     echo "would_remove_shim=$path"
     REMOVED_COUNT=$((REMOVED_COUNT + 1))
     return 0
   fi
-  rm -rf "$path"
+  unlink "$path"
   echo "removed_shim=$path"
   REMOVED_COUNT=$((REMOVED_COUNT + 1))
 }
@@ -197,20 +197,27 @@ if [[ -f "$ROOT_DIR/vk-submit/scripts/vkpush" ]]; then
   ensure_link "$ROOT_DIR/vk-submit/scripts/vkpush" "$LOCAL_BIN_DIR/vkpush"
 fi
 
-for name in "${SKILL_NAMES[@]}"; do
-  if [[ "$WITH_SHIMS" == "true" ]]; then
+# Retired children have no SKILL.md, so discover old links on the host.
+for root in "$CODEX_DIR" "$CLAUDE_DIR" "$CURSOR_DIR" "$AGENTS_DIR"; do
+  for path in "$root"/vk-*; do
+    [[ -L "$path" ]] || continue
+    name="${path##*/}"
+    if [[ "$WITH_SHIMS" == "true" && -f "$ROOT_DIR/$name/SKILL.md" ]]; then
+      continue
+    fi
+    remove_legacy_shim "$path" "$name"
+  done
+done
+
+if [[ "$WITH_SHIMS" == "true" ]]; then
+  for name in "${SKILL_NAMES[@]}"; do
     ensure_link "$ROOT_DIR/$name" "$CODEX_DIR/$name"
     ensure_link "$ROOT_DIR/$name" "$CLAUDE_DIR/$name"
     if [[ -d "$CURSOR_DIR" || "$DRY_RUN" == "true" ]]; then
       ensure_link "$ROOT_DIR/$name" "$CURSOR_DIR/$name"
     fi
-  else
-    remove_legacy_shim "$CODEX_DIR/$name" "$name"
-    remove_legacy_shim "$CLAUDE_DIR/$name" "$name"
-    remove_legacy_shim "$CURSOR_DIR/$name" "$name"
-    remove_legacy_shim "$AGENTS_DIR/$name" "$name"
-  fi
-done
+  done
+fi
 
 echo "links=$LINK_COUNT"
 echo "removed_shims=$REMOVED_COUNT"

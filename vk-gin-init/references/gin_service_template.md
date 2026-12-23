@@ -2,12 +2,14 @@
 
 | 项 | 值 |
 | --- | --- |
-| revision | r5 |
-| 日期 | 2026-11-26 |
+| revision | r6 |
+| 日期 | 2026-12-22 |
 | 范围 | 新建 Gin 服务的目录、启动顺序、请求链路、Mongo / Postgres / Redis |
 | 状态 | 通用模板 |
 
-用这份模板生成一个新的 Gin 服务。进程按 `config → logger → 存储 → job → router` 启动。请求按 `middleware → handler → service → model` 进入。Mongo、Postgres、Redis 都在启动时连接，`Ping` 失败则进程退出。
+`vk-gin-init` 默认生成轻量骨架，注册 `GET /api/v1/greet` 示例。所选存储只生成目录和示例配置，Postgres 还会生成迁移目录。生成阶段不连接数据库。
+
+下文是后续扩展服务时的架构参考。需要接入存储时，可按 `config → logger → 存储 → job → router` 启动，按 `middleware → handler → service → model` 处理请求。仅连接实际启用的依赖，根据服务的可用性要求决定连接检查失败后的处理方式。
 
 ## 变更记录
 
@@ -18,6 +20,7 @@
 | 2026-11-26 | r3 | 保留 `handler`、`service`、`model`。入口改为 `cmd/server`，配置拆到 `configs/` 与 `internal/config`，HTTP 外壳放到 `httpserver`，日志放到 `internal/logger`。 |
 | 2026-11-27 | r4 | 路由表放到 `internal/router`，由 `InitRouter` 注册。`handler` 只处理请求。 |
 | 2026-11-27 | r5 | 请求和响应结构放到 `internal/params`，与 `model` 同级。`handler` 和 `service` 共同引用。 |
+| 2026-12-22 | r6 | 区分默认生成内容与后续扩展时的架构约定。 |
 
 ## 目录
 
@@ -55,7 +58,7 @@ service/
 
 包名使用小写单词，导出标识符使用 PascalCase。资源路由用复数 kebab-case，例如 `/api/v1/items`。路径参数使用 `:itemId`。JSON 字段使用 `snake_case`。`items` 是占位资源，生成项目时换成真实资源名。
 
-## 启动流程
+## 启动流程示例（启用全部三种存储）
 
 进程监听 `SIGINT` 和 `SIGTERM`。收到信号后先停止 HTTP，再按 `defer` 的反序收尾：先停 job，再关 Redis、Postgres、Mongo。
 
@@ -351,4 +354,4 @@ handler 把 service 返回的错误映射成 HTTP 状态和业务码。未知错
 
 ## 生成时替换的部分
 
-生成具体服务时，替换模块路径、服务名、`configs/config.example.yaml` 里的库名，以及 `/api/v1` 下的资源名。表和集合分别进入 Postgres 或 Mongo 的决定，写在该资源的迁移和索引里。三个库都要能连通，进程才会启动。
+扩展具体服务时，按需调整模块路径、服务名、`configs/config.example.yaml` 里的库名，以及 `/api/v1` 下的资源名。表和集合分别进入 Postgres 或 Mongo 的决定，写在该资源的迁移和索引里。仅对实际启用且启动必需的依赖执行阻断式检查。

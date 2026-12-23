@@ -19,6 +19,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from prepare_submit_record import rel_to_repo, replace_line, upsert_snapshot
+
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 PREPARE = SKILL_ROOT / "scripts" / "prepare_submit_record.py"
@@ -51,29 +53,6 @@ def parse_keyed_output(text: str, key: str) -> str | None:
     return None
 
 
-def upsert_block(text: str, block: str) -> str:
-    if START in text and END in text:
-        start = text.index(START)
-        line_start = text.rfind("\n", 0, start)
-        start = 0 if line_start == -1 else line_start + 1
-        end = text.index(END) + len(END)
-        return text[:start].rstrip() + "\n" + block + text[end:]
-    return text.rstrip() + "\n\n" + block + "\n"
-
-
-def replace_line(text: str, prefix: str, value: str) -> str:
-    lines = text.splitlines()
-    replaced = False
-    for i, line in enumerate(lines):
-        if line.startswith(prefix):
-            lines[i] = f"{prefix} {value}".rstrip()
-            replaced = True
-            break
-    if not replaced:
-        lines.append(f"{prefix} {value}".rstrip())
-    return "\n".join(lines) + "\n"
-
-
 def render_review_block(mode: str, out_dir: Path, summary: Path, stdout: str, exit_code: int) -> str:
     rel_out = out_dir.name if out_dir.parent.name == "_artifacts" else str(out_dir)
     return "\n".join(
@@ -93,13 +72,6 @@ def render_review_block(mode: str, out_dir: Path, summary: Path, stdout: str, ex
             END,
         ]
     )
-
-
-def rel_to_repo(path: Path, repo_root: Path) -> str:
-    try:
-        return str(path.relative_to(repo_root))
-    except ValueError:
-        return str(path)
 
 
 def review_metrics(out_dir: Path) -> dict[str, object]:
@@ -157,7 +129,7 @@ def derive_risk_flags(metrics: dict[str, object], final_scope_exit_code: int | s
         "review_has_complexity_hotspot": max_est_complexity >= COMPLEXITY_HOTSPOT_THRESHOLD,
         "review_has_branch_signal_hotspot": total_branch_signals >= BRANCH_SIGNAL_HOTSPOT_THRESHOLD,
         "review_has_no_targets": target_count == 0,
-        "scope_check_blocked": final_scope_exit_code not in (0, "0", None),
+        "scope_check_blocked": final_scope_exit_code not in (0, "0"),
     }
 
 
@@ -190,7 +162,7 @@ def main() -> int:
             print(f"[ERROR] missing helper: {required}")
             return 1
 
-    prepare_cmd = ["python3", str(PREPARE), "--repo-root", str(repo_root)]
+    prepare_cmd = [sys.executable, str(PREPARE), "--repo-root", str(repo_root)]
     if args.record_file:
         prepare_cmd.extend(["--record-file", args.record_file])
     prepared = run(prepare_cmd, repo_root)
@@ -205,22 +177,20 @@ def main() -> int:
         return 1
     record_file = Path(record_file_raw)
 
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     out_dir = repo_root / "vk" / "review" / "_artifacts" / f"submit_dry_run_{ts}"
+    manifest_path = record_file.with_suffix(".dry-run.json")
+    if out_dir.resolve() != out_dir or manifest_path.is_symlink():
+        print("[ERROR] refusing to write rehearsal artifacts through symbolic links.")
+        return 1
     baseline = run(
         ["bash", str(REVIEW_BASELINE), "--mode", args.review_mode, "--out-dir", str(out_dir)],
         repo_root,
     )
     summary = out_dir / "summary.md"
 
-    text = record_file.read_text(encoding="utf-8")
-    text = upsert_block(
-        text,
-        render_review_block(args.review_mode, out_dir, summary, baseline.stdout, baseline.returncode),
-    )
-
     refresh = run(
-        ["python3", str(SCOPE_WRITER), "--repo-root", str(repo_root), "--record-file", str(record_file)],
+        [sys.executable, str(SCOPE_WRITER), "--repo-root", str(repo_root), "--record-file", str(record_file)],
         repo_root,
     )
     if refresh.returncode != 0:
@@ -231,7 +201,6 @@ def main() -> int:
     final_scope = parse_keyed_output(refresh.stdout, "checker_exit_code")
     final_scope_value = int(final_scope) if final_scope and final_scope.isdigit() else final_scope
     metrics = review_metrics(out_dir)
-    manifest_path = record_file.with_suffix(".dry-run.json")
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "repo_root": str(repo_root),
@@ -249,9 +218,10 @@ def main() -> int:
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     text = record_file.read_text(encoding="utf-8")
-    text = upsert_block(
+    text = upsert_snapshot(
         text,
-        render_review_block(args.review_mode, out_dir, summary, baseline.stdout, baseline.returncode),
+        render_review_block(args.review_mode, out_dir, summary, baseline.stdout + baseline.stderr, baseline.returncode),
+        START, END,
     )
     text = replace_line(text, "- Dry-run manifest path:", rel_to_repo(manifest_path, repo_root))
     record_file.write_text(text, encoding="utf-8")
@@ -263,7 +233,13 @@ def main() -> int:
     print(f"review_summary={summary}")
     print(f"review_exit_code={baseline.returncode}")
     print(f"final_scope_exit_code={final_scope or '<unknown>'}")
-    print("[OK] dry-run submit flow completed without invoking vkpush.")
+    if baseline.returncode or not summary.is_file():
+        print("[ERROR] Review baseline failed. Inspect the record for details.")
+        return 1
+    if final_scope_value != 0:
+        print("[BLOCK] Submission scope is not ready. The rehearsal did not commit or push.")
+        return final_scope_value if isinstance(final_scope_value, int) and final_scope_value > 0 else 1
+    print("[OK] Review baseline generated and scope check passed. No commit or push.")
     return 0
 
 

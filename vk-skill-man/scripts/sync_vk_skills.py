@@ -2,7 +2,7 @@
 """Bidirectional sync for local vk-* skills and shared support directories across configured roots.
 
 Policy:
-- Discover skills by directory name prefix + SKILL.md presence.
+- When the first root is a Vank bundle, it defines the active skill names.
 - For each skill, pick the newest copy (latest file mtime in tree) as source of truth.
 - Sync source -> all other roots.
 - Optional prune removes files only when --prune is set.
@@ -84,13 +84,19 @@ def auxiliary_target(root: Path, dir_name: str) -> Path:
 
 def discover_skills(roots: List[Path], prefix: str) -> Dict[str, List[Path]]:
     skills: Dict[str, List[Path]] = {}
+    # A stale installation must not add retired children back to the package.
+    package = bundle_root(roots[0]) if roots else None
     for root in roots:
         if not root.exists():
             continue
-        for skill_md in root.rglob("SKILL.md"):
+        bundle = bundle_root(root)
+        candidates = bundle.glob("*/SKILL.md") if bundle else root.rglob("SKILL.md")
+        for skill_md in candidates:
             skill_dir = skill_md.parent.resolve()
             skill_name = skill_dir.name
             if not skill_name.startswith(prefix):
+                continue
+            if package and not is_skill_dir(package / skill_name):
                 continue
             skills.setdefault(skill_name, []).append(skill_dir)
     # Deduplicate same real paths per skill.
@@ -230,7 +236,7 @@ def main() -> int:
         default=[
             *(str(root) for root in DEFAULT_ROOTS),
         ],
-        help="Root directories that contain skills.",
+        help="Skill roots. Put the Vank package first to limit sync to its current children.",
     )
     parser.add_argument(
         "--prefix",

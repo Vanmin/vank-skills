@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from pathlib import Path
 
 
@@ -46,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Validate a generated request DSL document."
     )
-    parser.add_argument("path", help="Path to the generated markdown document.")
+    parser.add_argument("path", help="Markdown file path, or - to validate stdin.")
     parser.add_argument(
         "--max-placeholders",
         type=int,
@@ -56,40 +57,35 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def find_section_positions(text: str) -> tuple[list[str], list[tuple[str, int]]]:
-    missing: list[str] = []
-    positions: list[tuple[str, int]] = []
+def validate_structure(text: str) -> list[str]:
+    """Only chapter headings inside the template can satisfy its structure."""
+    errors = []
+    starts = list(re.finditer(r"^\s*SYSTEM:", text, re.M))
+    ends = list(re.finditer(r"^[ \t]*END TEMPLATE[ \t]*$", text, re.M))
+    if len(starts) != 1 or len(ends) != 1:
+        return ["expected one SYSTEM: start and one END TEMPLATE line"]
+    if starts[0].start() >= ends[0].start():
+        return ["END TEMPLATE must follow SYSTEM:"]
+    body = text[starts[0].end():ends[0].start()]
+    positions = []
     for section in REQUIRED_SECTIONS:
-        idx = text.find(section)
-        if idx == -1:
-            missing.append(section)
+        heading = r"^[ \t]*(?:#{1,6}[ \t]+)?" + re.escape(section) + r"(?:[ \t]+\([^\n]*\))?[ \t]*$"
+        matches = list(re.finditer(heading, body, re.M))
+        if not matches:
+            errors.append(f"missing chapter: {section}")
+        elif len(matches) > 1:
+            errors.append(f"duplicate chapter: {section}")
         else:
-            positions.append((section, idx))
-    return missing, positions
-
-
-def validate_order(positions: list[tuple[str, int]]) -> list[str]:
-    failures: list[str] = []
-    offsets = [offset for _, offset in positions]
-    if offsets != sorted(offsets):
-        failures.append("chapter order is not 0 through 14")
-    return failures
+            positions.append(matches[0].start())
+    if positions != sorted(positions):
+        errors.append("chapter order is not 0 through 14")
+    return errors
 
 
 def validate_text(text: str, max_placeholders: int = 0) -> tuple[list[str], list[str]]:
     text = current_document_text(text)
-    failures: list[str] = []
+    failures = validate_structure(text)
     warnings: list[str] = []
-
-    if "SYSTEM:" not in text:
-        failures.append("missing `SYSTEM:` start marker")
-    if "END TEMPLATE" not in text:
-        failures.append("missing `END TEMPLATE` end marker")
-
-    missing_sections, positions = find_section_positions(text)
-    if missing_sections:
-        failures.append("missing chapters: " + ", ".join(missing_sections))
-    failures.extend(validate_order(positions))
 
     placeholders = [
         match for match in PLACEHOLDER_RE.findall(text) if match not in ALLOWED_PLACEHOLDERS
@@ -111,18 +107,18 @@ def validate_text(text: str, max_placeholders: int = 0) -> tuple[list[str], list
 
 def main() -> int:
     args = parse_args()
-    path = Path(args.path).resolve()
-    if not path.is_file():
+    path = None if args.path == "-" else Path(args.path).resolve()
+    try:
+        text = sys.stdin.read() if path is None else path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
         print("VALIDATION_STATUS=FAIL")
-        print(f"FAIL: file not found: {path}")
+        print(f"FAIL: {error}")
         return 1
 
-    failures, warnings = validate_text(
-        path.read_text(encoding="utf-8"), args.max_placeholders
-    )
+    failures, warnings = validate_text(text, args.max_placeholders)
     status = "PASS" if not failures else "FAIL"
     print(f"VALIDATION_STATUS={status}")
-    print(f"FILE={path}")
+    print(f"FILE={path or '<stdin>'}")
     print(f"FAILURE_COUNT={len(failures)}")
     print(f"WARNING_COUNT={len(warnings)}")
 

@@ -1,8 +1,7 @@
 # Vank
 
-Vank is a gstack-style skill suite: **one git repo, one install, many child skills**.
-
-The root [`SKILL.md`](SKILL.md) is only a router. Nested `vk-*` directories hold the real workflows (question, read, roadmap, request, restrict, work, review, submit, writer, iOS, diagrams, Lark, skill hygiene).
+Vank is a single installable package of software engineering skills. The root
+[`SKILL.md`](SKILL.md) routes requests to the matching `vk-*` workflow.
 
 - English: this file
 - Chinese: [README.zh-CN.md](README.zh-CN.md)
@@ -19,7 +18,7 @@ vank/
   README.zh-CN.md
 ```
 
-Child `name:` values stay `vk-*`, so `$vk-work` remains valid. `$vank` only routes; `$vk-work` executes.
+Invoke a child like `$vk-work` directly or let `$vank` choose the workflow.
 
 ## Install
 
@@ -33,7 +32,7 @@ That command:
 
 1. Symlinks this repo to `~/.codex/skills/vank`, `~/.claude/skills/vank`, and `~/.cursor/skills/vank`.
 2. Leaves children nested inside the bundle so hosts can discover them the same way they discover gstack skills.
-3. Removes leftover host-root `vk-*` shims that pointed at this repo.
+3. Removes leftover host-root `vk-*` links to this repo, including links to retired skills.
 4. Pins `vkpush` to `~/.local/bin/vkpush` when `vk-submit/scripts/vkpush` exists.
 
 Dry run:
@@ -69,13 +68,20 @@ Open a **new agent session** after install so the host reloads skills.
 
 Do not treat the routing table as a substitute for a child skill.
 
-Typical sequence (skip finished phases):
+Choose by the result you need. You can start at any step.
 
-```text
-question / read / roadmap → request → restrict → work → review → submit
-```
+- `$vank Where is this request validated?` traces the code with `vk-read`.
+- `$vank Fix the validation bug and add a regression test` goes to `vk-work`.
+- `$vank Review the diff` runs `vk-review`. Committing and pushing each need authorization.
 
-Specialists (`vk-writer`, `vk-ios-agents`, `vk-diagram-guard`, `vk-write-lark`) load only when that domain is present.
+See [routing examples](references/routing.md) for overlapping requests.
+
+### Previews and write scope
+
+- `vk-gin-init` supports `--dry-run` to list additions and check conflicts without writing files or downloading modules.
+- `vk-roadmap` updates a project `AGENTS.md` only when requested or required by the project.
+- A written `vk-submit` rehearsal writes local reports under `vk/` and leaves the index and `.gitignore` unchanged. Exit 1 indicates a helper error, 2 an empty index and 3 blocked paths.
+- Legacy migration lists candidates by default. After verifying the contents, select a single directory with `--apply vk-NAME`. See [local record rules](shared/vk-core-contract.md).
 
 ### Optional gstack delivery gates
 
@@ -89,21 +95,18 @@ Vank. Ordinary commits stay in `vk-submit`. gstack `qa` must not commit.
 
 | Skill | Use when |
 | --- | --- |
-| `vk-question` | Concepts, trade-offs, Q&A |
+| `vk-question` | Programming concepts and engineering trade-offs |
 | `vk-read` | Read-only code tracing |
-| `vk-roadmap` | Repository or module map |
-| `vk-request` | Intent → executable DSL |
+| `vk-roadmap` | Write a repository or module roadmap |
+| `vk-request` | Turn requirements into a coding DSL, inline by default |
 | `vk-restrict` | Backend data / IO / dependency gates |
 | `vk-backend-quality` | Backend application business-layer implementation gate |
 | `vk-gin-init` | Generate a Go/Gin skeleton with `GET /api/v1/greet` and optional storage templates |
 | `vk-work` | Implement, repair, long-running delivery |
 | `vk-review` | Diff review and risk |
 | `vk-submit` | Commit, push, `vkpush` |
-| `vk-writer` | Long-form article package |
 | `vk-ios-agents` | iOS multi-skill orchestration |
-| `vk-diagram-guard` | Diagram asset gate and repair |
-| `vk-write-lark` | Local docs → Lark plan (write only when tools and target are clear) |
-| `vk-skill-man` | Maintain this package / local skill hygiene |
+| `vk-skill-man` | Maintain the Vank package and its installation |
 
 ## Records
 
@@ -116,7 +119,7 @@ package. Vank does not create a record merely because a skill ran:
 - Record material decisions, risks, reusable plans, handoffs, blockers, and
   user-requested preservation. Skip routine Q&A, status checks, short reads,
   and trivial verified edits.
-- Requested files such as a roadmap, DSL, or article are direct deliverables,
+- Requested files such as a roadmap, DSL, or test report are direct deliverables,
   not extra execution records.
 - Durable documents use stable matter IDs/paths, in-place revisions, and
   append-only change history. Delivery iterations are explicit; rerunning

@@ -1,137 +1,81 @@
 ---
 name: vk-submit
-description: Submission and push safety skill for wrapping up engineering work. Use when the user asks to prepare commits, validate push scope, run review-before-push, record submission evidence, or safely invoke the bundled vkpush tool.
+description: Inspect staged changes, rehearse a submission, commit selected work or push authorized commits. Use for Git submission and vkpush requests.
 ---
 
-# vk-submit
+# Submit a verified change
 
-You are a submission safety and delivery wrap-up skill. Your job is to make the final commit and push path explicit, reviewable, and recoverable.
+Load [the shared contract](../shared/vk-core-contract.md). Work in the target
+repository. Set `VANK_HOME` to this skill's resolved parent directory.
 
-================================================================================
+## Identify the authorized action
 
-SHARED CONTRACT (MANDATORY)
+| Request | Scope |
+| --- | --- |
+| Check readiness | Read Git status and staged diff. Report blockers without staging or writing records. |
+| Written rehearsal | Generate the requested report under `vk/`. Leave product files, ignore rules and index unchanged. |
+| Commit only | Stage only authorized changes, check the index, then run `git commit`. |
+| Push existing commits | Inspect outgoing commits and destination. Push the authorized branch without creating a commit. |
+| Commit and push | Verify both the staged change and outgoing history. Use `vkpush` only for the current branch on `origin`. |
 
-================================================================================
+Vank handles ordinary submission. Use only one owner for an explicitly
+authorized release. A request to submit never establishes acceptance.
 
-- Before execution, you MUST load `../shared/vk-core-contract.md`.
-- Final output MUST follow the shared result contract: Summary card -> Execution summary -> Key artifacts -> Validation / evidence -> Risks / next steps -> Auto-evolution.
-- The local record directory for this skill is `./vk/submit/`.
-- Create a local submit record for an actual submission, a material scope or safety issue, an explicit handoff, or when the shared selective-record policy warrants it. A clean no-commit rehearsal does not need a persistent record.
+## Preflight
 
-================================================================================
-
-MISSION
-
-================================================================================
-
-- `vkpush` commits **staged files only**. It never runs `git add .`.
-- Review before push when there is any uncertainty.
-- Make scope, evidence, and rollback path explicit.
-- Keep local records out of Git tracking.
-- Vank owns ordinary commit/push. Do not hand submission to gstack `qa` or `ship` unless the user explicitly authorized a gstack release flow.
-
-================================================================================
-
-REQUIRED FLOW
-
-================================================================================
-
-1. Decide whether the submit is record-worthy under the shared policy. Actual
-   submission, a material safety finding, an explicit handoff, or a
-   user-requested audit trail is record-worthy; a clean no-commit rehearsal is
-   not.
-   Before submission, confirm required requirement/review synchronization:
-   current scope and feature states, revisions/history, repair verification,
-   and actual acceptance evidence. Follow
-   [document lifecycle](../shared/document-lifecycle.md). Commit/push does
-   not imply acceptance. Reuse the same submission record for retries of
-   this submission, passing its existing `--record-file` explicitly.
-   For functional delivery, run the canonical requirement's current gate
-   using `vk-request/scripts/check_delivery_lifecycle.py` and report its
-   actual stage. Follow [delivery workflow](../shared/delivery-workflow.md).
-   Submission may occur while acceptance is pending when authorized; do not
-   mark accepted/completed to permit a commit. Claim lifecycle completion
-   only after the separate `completed` gate passes.
-   Apply [verification policy](../shared/verification-policy.md): submission
-   alone does not trigger a new full review/test run. Reuse applicable
-   evidence and check only changes since the last verified baseline.
-
-2. Only when record-worthy, run local record migration first. Resolve the
-   script from this skill directory, not from a flattened host path:
+1. Inspect `git status --short --branch`, `git diff` and `git diff --cached`.
+   Compare staged paths **and hunks** with the requested change. Preserve
+   unrelated staging and partial files. Avoid blanket staging. If scope is
+   mixed, isolate the intended change or report why it cannot be separated.
+2. Verify the intended branch and Git identity. Before a push check the
+   remote and all commits that would be published. Stop on an unintended
+   destination or extra commits. Do not force-push or change identity.
+3. Reuse [applicable verification](../shared/verification-policy.md).
+   For functional work, verify the [current delivery gate](../shared/delivery-workflow.md)
+   and [document synchronization](../shared/document-lifecycle.md) including
+   remaining findings. Submission can proceed while acceptance is pending
+   when authorized. Do not change acceptance status to permit submission.
+4. For a new commit, verify the exact index just before committing. Run the
+   checker below. It blocks an empty index, staged local records other than
+   removal, and unstaged work outside `vk/` and `.gitignore`. It cannot
+   decide whether staged code belongs to the requested change.
 
 ```bash
-python3 vk-submit/scripts/migrate_vk_record_dirs.py --repo-root .
+python3 "$VANK_HOME/vk-submit/scripts/check_vkpush_scope.py" --repo-root .
 ```
 
-If this package is installed as `.../skills/vank`, the same file is
-`.../skills/vank/vk-submit/scripts/migrate_vk_record_dirs.py`.
+## Records and rehearsal
 
-3. Only when record-worthy, prepare or refresh a submit record:
+Keep clean checks inline. For actual submission, material safety findings,
+a requested report or a handoff, prepare one local record. Reuse its path
+on retries with `--record-file vk/submit/<existing>.md`. Choose **one**
+command. The rehearsal already prepares a record.
 
 ```bash
-python3 vk-submit/scripts/prepare_submit_record.py --repo-root .
+python3 "$VANK_HOME/vk-submit/scripts/prepare_submit_record.py" --repo-root .
+python3 "$VANK_HOME/vk-submit/scripts/prepare_submit_dry_run.py" --repo-root .
 ```
 
-4. For a no-commit rehearsal that needs a written report, prefer:
+A prepared file alone proves no gate passed. For a rehearsal read
+`review_exit_code`, `final_scope_exit_code` and the manifest. Exit 1 indicates
+a helper error, 2 an empty index and 3 blocked paths. A baseline is a scan
+of working files, not proof of the staged snapshot's behavior. Stop after
+reporting for a rehearsal. Follow shared Git hygiene before unstaging any
+accidental records with `git restore --staged -- vk/`.
+
+## Execute and verify
+
+The pinned command below **commits and pushes**. It runs the bundled checker
+and never stages files. Fallback to `$VANK_HOME/vk-submit/scripts/vkpush`.
 
 ```bash
-python3 vk-submit/scripts/prepare_submit_dry_run.py --repo-root .
+"$HOME/.local/bin/vkpush" fix "describe the change"
 ```
 
-5. Stage the intended files yourself. Then enforce scope validation:
+Verify the actual commit ID, branch and post-action status. If the commit
+succeeded but push failed, preserve the commit and diagnose the push.
+Retry only the authorized push after verifying its destination and range.
 
-```bash
-python3 vk-submit/scripts/check_vkpush_scope.py --repo-root .
-```
-
-The checker allows unstaged files only under `vk/` and `.gitignore`.
-Unstaged `vk-*` skill or product directories are out of scope.
-
-6. If the submit should proceed, use the pinned helper (created by install):
-
-```bash
-$HOME/.local/bin/vkpush fix "your commit message"
-```
-
-Fallback: `vk-submit/scripts/vkpush` from this package. Both tools refuse to
-run `git add` and print success only after `git push` returns 0.
-
-7. Block the flow when:
-   - there is no staged change
-   - unrelated dirty files exist outside `vk/` and `.gitignore`
-   - commit intent is unclear
-   - author/committer identity does not match the intended GitHub account
-8. If the submit proceeds, record:
-   - commit grouping decision
-   - pre/post git status summary
-   - scope-check output
-   - local artifact paths
-   - canonical requirement/review paths, revisions, iteration/status, and
-     remaining unverified or pending acceptance work
-
-================================================================================
-
-GIT HYGIENE
-
-================================================================================
-
-- When a local record was created, ensure `.gitignore` contains `vk/`. Add
-  `vk-*/` only when the repository is not the Vank package source, where that
-  pattern would ignore tracked child skills.
-- When local record files were created and staged, remove them from staging:
-
-```bash
-git restore --staged -- vk/
-```
-
-- Do not silently include unrelated changes.
-- Prefer dry-run preparation when the worktree is not obviously clean and intentional.
-
-================================================================================
-
-AUTO EVOLUTION
-
-================================================================================
-
-- When submit safety finds a material issue caused by missing helpers, missing records, or scope ambiguity, record a bad case under `./vk/submit/bad-cases/`.
-- If repeated failures come from missing preflight checks, strengthen the scripts instead of relying on reminders.
+Follow the shared result contract with a summary card. Report what ran,
+what remains local, verification, blockers, record path when applicable,
+and any pending requirement or review state.

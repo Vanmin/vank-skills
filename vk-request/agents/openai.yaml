@@ -1,4 +1,4 @@
 interface:
   display_name: "VK Request"
-  short_description: "Help with VK Request tasks"
-  default_prompt: "Use $vk-request for this task and follow the skill contract."
+  short_description: "Turn requirements into an executable coding prompt"
+  default_prompt: "Use $vk-request to turn these requirements into a coding DSL with scope and verification criteria."

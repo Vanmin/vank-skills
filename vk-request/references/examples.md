@@ -29,7 +29,7 @@ Ship a thin slice to learn.
 Task 1 Auth skeleton -> Task 2 Feedback write path -> Task 3 Admin list/status -> Task 4 Minimal validation
 ```
 
-- `ASSUMPTION:` email OTP or magic link as the smallest login.
+- Reuse existing authentication if present. Leave the email login mechanism `TBD` otherwise.
 
 ## Example 2: Multi-agent delivery
 
@@ -43,7 +43,7 @@ Get a runnable slice first. No rerank or permission system yet.
 
 ### Output notes
 
-- `PIPELINE_A` through `PIPELINE_N` can map to ingestion, retrieval, answering, evaluation.
+- `PIPELINE_A` and `OTHER_PIPELINES` can map to ingestion, retrieval, answering, evaluation.
 - `Custom Agents` get the minimum roles, e.g. `Agent 7 - Ingestion`, `Agent 8 - Evaluation`.
 - `PHASE_1_GOAL`: one-round Q&A path runs and can be validated.
 - `HARD_CONSTRAINTS`: no blocking on the main path; index build decoupled from online retrieval.
@@ -62,7 +62,7 @@ Main path must not block. mp3 and wav first.
 
 - `NFRS`: `async only`, `no blocking IO in main path`.
 - `PIPELINE_A`: `Upload -> Queue -> Transcode Worker -> Callback`.
-- `Agent 6 - Frontend` can be `Not used in current phase`.
+- Omit frontend roles when no UI is requested.
 - Validation: input format, state machine, failure retry.
 - `FALLBACK_STRATEGY`: local mock callback first, then a real callback URL.
 
@@ -79,7 +79,7 @@ Turn an AI voice-product idea into an execution prompt template.
 - Do not invent product details.
 - `PROJECT_NAME` can be `TBD - AI voice product`.
 - `SUCCESS_CRITERIA` as user-action language, not invented KPIs.
-- Uninferable fields such as `LATENCY_TARGET`, `PIPELINE_B`, `KNOWN_ISSUES`:
+- Uninferable fields such as `NFRS`, `OTHER_PIPELINES`, `KNOWN_ISSUES`:
 
 ```text
 ASSUMPTION: latency target not provided yet; keep as TBD until product constraints are defined.

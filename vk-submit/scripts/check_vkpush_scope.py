@@ -4,6 +4,7 @@
 Purpose:
 - vkpush commits staged files only; still block unrelated dirty worktree files.
 - Allow unstaged local records under `vk/` and `.gitignore` edits.
+- Block local records in the index except for removal from tracking.
 - Do not treat `vk-*` product or skill directories as records.
 """
 
@@ -33,6 +34,7 @@ def run_git(repo_root: Path, *args: str) -> str:
         check=False,
         capture_output=True,
         text=True,
+        errors="surrogateescape",
     )
     if completed.returncode != 0:
         stderr = completed.stderr.strip() or completed.stdout.strip() or "git command failed"
@@ -41,27 +43,15 @@ def run_git(repo_root: Path, *args: str) -> str:
 
 
 def is_allowed_local(path: str) -> bool:
-    normalized = path.strip()
-    if normalized in ALLOWED_EXACT:
-        return True
-    return normalized.startswith(ALLOWED_PREFIXES)
+    return path in ALLOWED_EXACT or path.startswith(ALLOWED_PREFIXES)
 
 
 def parse_status(repo_root: Path) -> list[Item]:
-    output = run_git(repo_root, "status", "--porcelain=v1")
-    items: list[Item] = []
-    for raw in output.splitlines():
-        if not raw:
-            continue
-        staged = raw[0]
-        unstaged = raw[1]
-        body = raw[3:]
-        if " -> " in body:
-            path = body.split(" -> ", 1)[1]
-        else:
-            path = body
-        items.append(Item(staged=staged, unstaged=unstaged, path=path))
-    return items
+    # Inspect both sides of renames as separate paths. NUL framing preserves
+    # literal arrows, spaces, non-ASCII names and embedded newlines.
+    output = run_git(repo_root, "status", "--porcelain=v1", "-z", "--no-renames",
+                     "--untracked-files=normal")
+    return [Item(raw[0], raw[1], raw[3:]) for raw in output.split("\0") if raw]
 
 
 def summarize(items: list[Item]) -> tuple[list[str], list[str], list[str]]:
@@ -71,6 +61,8 @@ def summarize(items: list[Item]) -> tuple[list[str], list[str], list[str]]:
     for item in items:
         if item.staged not in {" ", "?"}:
             staged_paths.append(item.path)
+            if item.staged != "D" and item.path.startswith(ALLOWED_PREFIXES):
+                blocked_paths.append(item.path)
         if item.unstaged != " " or item.staged == "?":
             dirty_paths.append(item.path)
             if not is_allowed_local(item.path):
@@ -122,7 +114,7 @@ def main() -> int:
         return 2
 
     if blocked_paths:
-        print("[BLOCK] Unstaged worktree changes are outside vk/ records and .gitignore.")
+        print("[BLOCK] Staged local records or unrelated unstaged changes detected.")
         print("blocked_paths:")
         for path in blocked_paths:
             print(f"- {path}")

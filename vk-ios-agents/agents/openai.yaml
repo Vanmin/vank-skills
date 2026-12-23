@@ -1,4 +1,4 @@
 interface:
-  display_name: "VK Ios Agents"
-  short_description: "Help with VK Ios Agents tasks"
-  default_prompt: "Use $vk-ios-agents for this task and follow the skill contract."
+  display_name: "VK iOS Agents"
+  short_description: "Coordinate iOS implementation and verification"
+  default_prompt: "Use $vk-ios-agents to coordinate the iOS changes and verify the resulting behavior."

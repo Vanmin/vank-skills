@@ -3,7 +3,7 @@
 
 Scope:
 - Discover vk-* skills by folder name + SKILL.md.
-- Auto-regenerate agents/openai.yaml when missing or stale.
+- Generate missing agents/openai.yaml and flag existing metadata for review.
 - Validate each processed skill with quick_validate.py.
 
 This script intentionally avoids high-risk content rewrites.
@@ -171,8 +171,9 @@ def legacy_path_issues(text: str) -> List[str]:
         "summary-card/result contract",
     )
     card_tokens = ("summary card", "Summary card", "summary-card")
-    if not any(token in text for token in shared_result_tokens) or not any(
-        token in text for token in card_tokens
+    prose = " ".join(text.split())
+    if not any(token in prose for token in shared_result_tokens) or not any(
+        token in prose for token in card_tokens
     ):
         issues.append("missing shared result contract + summary card constraint")
     return issues
@@ -199,6 +200,12 @@ def process_skill(skill_dir: Path, dry_run: bool) -> SkillResult:
             f"frontmatter.name != directory name: {fm_name} != {skill_dir.name}",
         )
 
+    # Validate before any writes. A malformed YAML description can otherwise
+    # be masked by secondary contract warnings.
+    valid, msg = quick_validate(skill_dir)
+    if not valid:
+        return SkillResult(skill_dir, "flagged", f"validation failed: {msg}")
+
     text = skill_md.read_text(encoding="utf-8")
     path_issues = legacy_path_issues(text)
     if path_issues:
@@ -206,19 +213,14 @@ def process_skill(skill_dir: Path, dry_run: bool) -> SkillResult:
 
     openai_yaml = skill_dir / "agents" / "openai.yaml"
     yaml_issues = openai_yaml_issues(openai_yaml, fm_name)
-    changed = False
     if yaml_issues:
+        # The generator overwrites the entire file, including policy and tools.
+        if openai_yaml.exists() or openai_yaml.is_symlink():
+            return SkillResult(skill_dir, "flagged", "; ".join(yaml_issues))
         ok, msg = generate_openai_yaml(skill_dir, fm_name, dry_run=dry_run)
         if not ok:
             return SkillResult(skill_dir, "flagged", msg)
-        changed = True
-
-    valid, msg = quick_validate(skill_dir)
-    if not valid:
-        return SkillResult(skill_dir, "flagged", f"validation failed: {msg}")
-
-    if changed:
-        return SkillResult(skill_dir, "updated", "metadata repaired and validation passed")
+        return SkillResult(skill_dir, "updated", msg)
     return SkillResult(skill_dir, "no_change", "No update required")
 
 
@@ -227,12 +229,8 @@ def main() -> int:
     parser.add_argument(
         "--roots",
         nargs="+",
-        default=[
-            str(SOURCE_ROOT),
-            str(CODEX_SKILLS_DIR),
-            str(Path.home() / ".agents" / "skills"),
-        ],
-        help="Skill roots to scan.",
+        default=[str(SOURCE_ROOT)],
+        help="Skill roots to scan (default: this Vank package).",
     )
     parser.add_argument("--prefix", default="vk-", help="Skill folder prefix filter.")
     parser.add_argument("--dry-run", action="store_true", help="Plan only, do not modify files.")
@@ -262,7 +260,7 @@ def main() -> int:
         else:
             flagged.append(result)
 
-    print("\nUpdated Skills:")
+    print("\nPlanned Updates:" if args.dry_run else "\nUpdated Skills:")
     if updated:
         for item in updated:
             print(f"- {item.path}: {item.reason}")
@@ -284,9 +282,8 @@ def main() -> int:
         print("- None")
 
     print("\nSummary:")
-    print(
-        f"updated={len(updated)}, no_change={len(no_change)}, flagged={len(flagged)}"
-    )
+    action = "planned" if args.dry_run else "updated"
+    print(f"{action}={len(updated)}, no_change={len(no_change)}, flagged={len(flagged)}")
     return 0 if not flagged else 2
 
 

@@ -29,9 +29,9 @@ That command:
 1. Links this repo to `~/.codex/skills/vank`, `~/.claude/skills/vank`, and
    `~/.cursor/skills/vank`. Nested `vk-*` skills live inside that one
    directory, same as gstack.
-2. Removes leftover host-root `vk-*` links that pointed at this repo or
-   the old `legacy flat package` tree. Pass `--with-shims` if `$vk-work` is
-   missing because the host does not recurse into nested `SKILL.md` files.
+2. Removes old host-root links to this repo, including dangling links to
+   retired children. Pass `--with-shims` to retain links for active children
+   on hosts that cannot discover nested skills.
 3. Pins `vkpush` to `~/.local/bin/vkpush` when `vk-submit/scripts/vkpush`
    exists.
 
@@ -46,7 +46,7 @@ not delete this git repo.
 3. Capture real failures as bad cases under the target project's
    `./vk/skill-man/bad-cases/` (or this package's child `bad-cases/` when
    the failure is about the suite itself).
-4. Prefer strengthening an existing child over adding a fourteenth skill.
+4. Prefer strengthening an existing child over adding a new one.
 5. After changing a child, re-run `bash scripts/install.sh` if link layout
    changed; otherwise a new session is enough.
 

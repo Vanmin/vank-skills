@@ -15,5 +15,5 @@ If `references/{language}/` is missing, stay in fallback: repository
 conventions and language-native checks. Absence must not block the task.
 Do not invent framework rules.
 
-`../references/gstack-bridge.md` (package-level) loads only after local
+`../../references/gstack-bridge.md` (package-level) loads only after local
 verification on a non-trivial change whose bridge entry criteria match.

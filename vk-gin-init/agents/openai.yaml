@@ -1,4 +1,4 @@
 interface:
   display_name: "VK Gin Init"
   short_description: "Generate a lightweight Go/Gin project skeleton"
-  default_prompt: "Use $vk-gin-init to generate a Go/Gin skeleton with GET /api/v1/greet and ask me which storage templates to include."
+  default_prompt: "Use $vk-gin-init to generate a Gin skeleton with GET /api/v1/greet and ask about storage only if unspecified."

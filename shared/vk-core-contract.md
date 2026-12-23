@@ -1,5 +1,10 @@
 # VK Shared Contract
 
+Run project commands from the target repository. In examples, set `VANK_HOME`
+to the absolute package root containing this file's `shared/` directory.
+Resolve installation symlinks first. Keep the working directory in the target
+project when invoking a bundled helper.
+
 ## 1. Selective Local Records
 
 - When a local record is warranted, `vk-*` skill documents, review notes,
@@ -28,7 +33,7 @@
     code reads, a trivial single-scope edit with passing verification, and
     clean no-op checks.
   - **Direct deliverables are different:** when the user asks for a roadmap,
-    DSL, article, report, or other file, create that requested deliverable even
+    DSL, test report, or other file, create that requested deliverable even
     if no additional execution record is warranted.
 - When no record is warranted, do not create an empty directory or placeholder
   file. State `not created — routine result` in the final result instead.
@@ -58,39 +63,29 @@
   No routine full-process reruns. Default to at most two automatic repairs
   per same issue/root cause, stop earlier without progress, and preserve
   counts across skills/sessions. Waiting for acceptance is a handoff.
-- If the target project still has legacy `vk-xxx/` record directories, migrate before writing:
+
+## 2. Git hygiene and legacy notes
+
+- Keep `vk/` local. Respect read-only scope and existing staging. Check
+  `git check-ignore -v vk/work/checkpoint.md` when writing records. Add a
+  `vk/` ignore rule only when repository configuration edits are in scope.
+  Never add a blanket `vk-*/` rule. Those names can be source directories.
+- For accidentally staged records from this task, inspect the index and
+  unstage only the affected record paths. Use `git restore --staged -- vk/`
+  only if all staged entries there are accidental. Preserve intentional
+  removals from tracking.
+- A legacy folder name alone does not establish that it contains records.
+  Do not run migration during review, submission or normal note creation.
+  When migrating confirmed old notes, preview candidates, inspect contents
+  and choose the exact folder. The example below selects `vk-read`.
 
 ```bash
-VK_SKILLS_DIR="${VK_SKILLS_DIR:-$HOME/.codex/skills}"
-for _migrate in \
-  "${VANK_HOME:-$VK_SKILLS_DIR/vank}/vk-submit/scripts/migrate_vk_record_dirs.py" \
-  "$VK_SKILLS_DIR/vk-submit/scripts/migrate_vk_record_dirs.py"
-do
-  if [[ -f "$_migrate" ]]; then
-    python3 "$_migrate" --repo-root .
-    break
-  fi
-done
+python3 "$VANK_HOME/vk-submit/scripts/migrate_vk_record_dirs.py" --repo-root .
+python3 "$VANK_HOME/vk-submit/scripts/migrate_vk_record_dirs.py" --repo-root . --apply vk-read
 ```
 
-- Migration rules:
-  - move `vk-xxx/` to `vk/xxx/`
-  - if the target file exists and matches, delete the old copy
-  - if both exist and differ, keep the conflict and report it; never overwrite silently
-
-## 2. Git Hygiene
-
-- Primary ignore rule: `vk/`
-- In ordinary target projects, also ignore legacy paths: `vk-*/`.
-- Exception: do **not** add `vk-*/` in the Vank package source repository,
-  identified by top-level `vk-*/SKILL.md` directories. That pattern would
-  ignore the package's tracked child skills; use `vk/` there instead.
-- Do not keep per-skill ignore rules such as `vk-read/`. Keep old folders out of git.
-- If records were staged by mistake:
-
-```bash
-git restore --staged -- vk/
-```
+Migration skips skill sources and rejects linked or tracked trees. Identical
+copies are deduplicated. Conflicting files remain in place and require review.
 
 ## 3. Selective Auto Evolution
 

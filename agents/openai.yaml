@@ -1,4 +1,4 @@
 interface:
   display_name: "Vank"
-  short_description: "Project workflow suite with optional gstack delivery gates"
-  default_prompt: "Use $vank to route to the matching vk child skill; for non-trivial implementation, apply the gstack bridge only when its specialist gates match."
+  short_description: "Route coding tasks to the right Vank skill"
+  default_prompt: "Use $vank to select the right engineering workflow for my request."

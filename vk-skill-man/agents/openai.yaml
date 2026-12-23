@@ -1,4 +1,4 @@
 interface:
   display_name: "VK Skill Man"
-  short_description: "Help with VK Skill Man tasks"
-  default_prompt: "Use $vk-skill-man for this task and follow the skill contract."
+  short_description: "Audit and maintain the Vank coding skills"
+  default_prompt: "Use $vk-skill-man to check this Vank package for broken references and conflicting instructions."

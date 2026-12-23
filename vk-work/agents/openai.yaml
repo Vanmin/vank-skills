@@ -1,4 +1,4 @@
 interface:
   display_name: "VK Work"
-  short_description: "Scoped implementation with gated backend checks"
-  default_prompt: "Use $vk-work. Classify trivial/standard/high-risk first and load extra references only when a gate matches."
+  short_description: "Implement changes and verify affected behavior"
+  default_prompt: "Use $vk-work to complete the requested coding task and verify the affected behavior."

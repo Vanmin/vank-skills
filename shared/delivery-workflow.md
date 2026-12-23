@@ -124,8 +124,8 @@ required accepted scope; do not silently lower requirements to pass.
 ## Check and save
 
 ```bash
-python3 <vank>/vk-request/scripts/check_delivery_lifecycle.py <canonical-requirement.md>
-python3 <vank>/vk-request/scripts/check_delivery_lifecycle.py <canonical-requirement.md> --gate completed
+python3 "$VANK_HOME/vk-request/scripts/check_delivery_lifecycle.py" "$REQUIREMENT"
+python3 "$VANK_HOME/vk-request/scripts/check_delivery_lifecycle.py" "$REQUIREMENT" --gate completed
 ```
 
 The first command checks the current stage; the second checks readiness for
@@ -138,7 +138,7 @@ append-only attempts/events against the existing file. Pass current body
 (without metadata/managed history), expected revision, and change reason:
 
 ```bash
-python3 <vank>/vk-request/scripts/save_request_doc.py \
+python3 "$VANK_HOME/vk-request/scripts/save_request_doc.py" \
   --format requirement --path vk/request/REQ-001-purchase.md \
   --expected-revision 3 --status testing \
   --change-summary "Implementation ready; enter functional testing"
